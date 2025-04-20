@@ -1,3 +1,5 @@
+# 需要改的地方：
+# 1.不使用text框，改用list；这样便于实现 多次对所点击的信息 进行
 import socket
 import threading
 import time
