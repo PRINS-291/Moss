@@ -15,16 +15,21 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QFont, QFontDatabase, QGradient, QIcon,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
-from PySide6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QHeaderView,
-    QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QMainWindow, QPushButton, QSizePolicy, QSplitter,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QHBoxLayout,
+    QHeaderView, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QMainWindow, QPushButton, QSizePolicy,
+    QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QWidget)
+import ico_rc
 
 class Ui_MainWindow(object):
     def setupUi(self, MainWindow):
         if not MainWindow.objectName():
             MainWindow.setObjectName(u"MainWindow")
         MainWindow.resize(781, 398)
+        icon = QIcon()
+        icon.addFile(u":/ico/pic/OIP.jpg", QSize(), QIcon.Mode.Normal, QIcon.State.Off)
+        MainWindow.setWindowIcon(icon)
         self.centralwidget = QWidget(MainWindow)
         self.centralwidget.setObjectName(u"centralwidget")
         self.verticalLayout_5 = QVBoxLayout(self.centralwidget)
@@ -48,10 +53,15 @@ class Ui_MainWindow(object):
         if (self.tableWidget.columnCount() < 2):
             self.tableWidget.setColumnCount(2)
         __qtablewidgetitem = QTableWidgetItem()
+        __qtablewidgetitem.setText(u"\u804a\u5929\u8bb0\u5f55");
         self.tableWidget.setHorizontalHeaderItem(0, __qtablewidgetitem)
         __qtablewidgetitem1 = QTableWidgetItem()
         self.tableWidget.setHorizontalHeaderItem(1, __qtablewidgetitem1)
         self.tableWidget.setObjectName(u"tableWidget")
+        self.tableWidget.setEnabled(True)
+        self.tableWidget.setMouseTracking(False)
+        self.tableWidget.setTabletTracking(False)
+        self.tableWidget.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 
         self.verticalLayout.addWidget(self.tableWidget)
 
@@ -88,6 +98,8 @@ class Ui_MainWindow(object):
 
         self.listWidget = QListWidget(self.layoutWidget1)
         self.listWidget.setObjectName(u"listWidget")
+        self.listWidget.setEnabled(True)
+        self.listWidget.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
 
         self.verticalLayout_2.addWidget(self.listWidget)
 
@@ -127,12 +139,13 @@ class Ui_MainWindow(object):
 
     def retranslateUi(self, MainWindow):
         MainWindow.setWindowTitle(QCoreApplication.translate("MainWindow", u"MainWindow", None))
-        self.label_chat.setText(QCoreApplication.translate("MainWindow", u"\u804a\u5929\u8bb0\u5f55\uff1a\u81ea\u5df1\u7684\u4ee5\u6587\u672c\u8868\u793a\uff1b\u522b\u4eba\u7684 \u4ee5 \u6469\u65af\u5bc6\u7801\u5c55\u793a", None))
-        ___qtablewidgetitem = self.tableWidget.horizontalHeaderItem(0)
-        ___qtablewidgetitem.setText(QCoreApplication.translate("MainWindow", u"\u804a\u5929\u8bb0\u5f55", None));
-        ___qtablewidgetitem1 = self.tableWidget.horizontalHeaderItem(1)
-        ___qtablewidgetitem1.setText(QCoreApplication.translate("MainWindow", u"\u89e3\u7801", None));
+        self.label_chat.setText(QCoreApplication.translate("MainWindow", u"\u804a\u5929\u8bb0\u5f55\uff1a", None))
+        ___qtablewidgetitem = self.tableWidget.horizontalHeaderItem(1)
+        ___qtablewidgetitem.setText(QCoreApplication.translate("MainWindow", u"\u89e3\u7801", None));
         self.pushButton.setText(QCoreApplication.translate("MainWindow", u"\u53d1\u9001", None))
+#if QT_CONFIG(shortcut)
+        self.pushButton.setShortcut(QCoreApplication.translate("MainWindow", u"Return", None))
+#endif // QT_CONFIG(shortcut)
         self.label_list.setText(QCoreApplication.translate("MainWindow", u"\u7528\u6237\u5217\u8868\uff1a", None))
         self.label_mm.setText(QCoreApplication.translate("MainWindow", u"\u9009\u62e9\u5bc6\u7801\u672c\uff1a", None))
         self.comboBox.setItemText(0, QCoreApplication.translate("MainWindow", u"\u5bc6\u7801\u672c1", None))
