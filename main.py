@@ -1,14 +1,20 @@
 # 需要改的地方：
 # 1.不使用text框，改用list；这样便于实现 多次对所点击的信息 进行
+# 2025.4.21 以上ok；
+# 1.增加一个广播 用户；广播聊天区
+# 2.密码加密解密再检查；出现问题
+# 3.接收时的声音
+# 4.增加 点击项目 进行解码
 import socket
 import threading
 import time
 import sys
 from PySide6.QtWidgets import (
-    QApplication, QWidget, QListWidget, QVBoxLayout, QHBoxLayout,
-    QTextEdit, QLineEdit, QPushButton, QLabel, QComboBox, QCheckBox
+    QApplication, QMainWindow, QListWidget, QVBoxLayout, QHBoxLayout,
+    QTextEdit, QLineEdit, QPushButton, QLabel, QComboBox, QCheckBox, QHeaderView, QTableWidgetItem
 )
 from PySide6.QtCore import QTimer
+from window_ui import Ui_MainWindow
 
 # 5个不同的密码本映射（简单示例，可以根据需求扩展）
 morse_dicts = [
@@ -121,19 +127,39 @@ def morse_to_text(morse_code, morse_dict):
     return ''.join([reversed_dict.get(m, '') for m in morse_code.split()])
 
 
-# 主聊天窗口类
-class ChatWindow(QWidget):
+# table表自动填充
+def adjust_col_row(tableWidget):
+    tableWidget.horizontalHeader().setStretchLastSection(True)
+    for i in range(tableWidget.columnCount()):
+        tableWidget.horizontalHeader().setSectionResizeMode(i, QHeaderView.Stretch)
+    for i in range(tableWidget.rowCount()):
+        tableWidget.verticalHeader().setSectionResizeMode(i, QHeaderView.Stretch)
+
+
+class ChatWindow(QMainWindow, Ui_MainWindow):
     def __init__(self):
         super().__init__()
+        self.setupUi(self)
+        adjust_col_row(self.tableWidget)
         self.setWindowTitle("局域网聊天工具")
         self.resize(700, 400)
 
         # 数据结构：存储所有用户信息与聊天记录
         self.all_users = {}  # {ip: {'name': str, 'last_time': timestamp, 'online': bool}}
-        self.chat_history = {}  # {ip: 聊天记录文本}
+        self.chat_history = {}  # {ip: [{“header”：发送，left：内容，right：解码},{......}]}
+        # {1:[{},{},{}],2:[],3:[]}  self.chat_history[ip][行数]["header"]
         self.current_chat_ip = None  # 当前聊天的对象 IP
 
-        self.init_ui()  # 初始化界面
+        # 在原有的程序上对接；（当然也可以直接改组件名字）
+        self.chat_display = self.tableWidget
+        self.input_line = self.lineEdit  # 输入框
+        self.send_btn = self.pushButton  # 发送按钮
+        self.send_btn.clicked.connect(self.send_message)  # 绑定点击事件
+
+        # 右边用户和设置区域
+        self.password_book_combobox = self.comboBox
+        self.user_list = self.listWidget
+        self.user_list.itemClicked.connect(self.on_user_selected)
 
         # 启动线程：心跳广播、心跳接收、消息接收
         threading.Thread(target=broadcast, daemon=True).start()
@@ -144,45 +170,6 @@ class ChatWindow(QWidget):
         self.timer = QTimer()
         self.timer.timeout.connect(self.refresh_users)
         self.timer.start(2000)
-
-    # 初始化界面布局
-    def init_ui(self):
-        layout = QHBoxLayout()  # 主布局：左右分栏
-
-        # 左边聊天区域
-        left_layout = QVBoxLayout()
-        self.chat_display = QTextEdit()  # 聊天显示区域
-        self.chat_display.setReadOnly(True)  # 只读
-        self.input_line = QLineEdit()  # 输入框
-        self.send_btn = QPushButton("发送")  # 发送按钮
-        self.send_btn.clicked.connect(self.send_message)  # 绑定点击事件
-
-        bottom_layout = QHBoxLayout()  # 输入框和按钮并排
-        bottom_layout.addWidget(self.input_line)
-        bottom_layout.addWidget(self.send_btn)
-
-        left_layout.addWidget(QLabel("聊天记录："))
-        left_layout.addWidget(self.chat_display)
-        left_layout.addLayout(bottom_layout)
-
-        # 右边用户和设置区域
-        self.password_book_combobox = QComboBox()
-        self.password_book_combobox.addItems(["密码本1", "密码本2", "密码本3", "密码本4", "密码本5"])
-
-        self.user_list = QListWidget()
-        self.user_list.itemClicked.connect(self.on_user_selected)
-
-        right_layout = QVBoxLayout()
-        right_layout.addWidget(QLabel("用户列表："))
-        right_layout.addWidget(self.user_list)
-        right_layout.addWidget(QLabel("选择密码本："))
-        right_layout.addWidget(self.password_book_combobox)
-
-        # 加入主布局
-        layout.addLayout(left_layout, 3)
-        layout.addLayout(right_layout, 1)
-
-        self.setLayout(layout)
 
     # 收到用户广播（心跳）时更新用户状态
     def on_user_heartbeat(self, ip, name):
@@ -211,10 +198,16 @@ class ChatWindow(QWidget):
         text = item.text()  # 获得的是：  "✅ 小王 (192.168.1.102)"
         ip = text.split('(')[-1].strip(')')  # split 表示 （ 做分割；；取最后一个串；把它strip去掉  ） 得到ip数字
         self.current_chat_ip = ip
-        self.chat_display.clear()
-        self.chat_display.append(f"与 {self.all_users[ip]['name']} 聊天：")
+
+        self.chat_display.setRowCount(0)  # tablewidget的清除行
         if ip in self.chat_history:  # 如果是已存在用户；再次点击 展示部分 加上 历史记录
-            self.chat_display.append(self.chat_history[ip])
+            for i in range(len(self.chat_history[ip])):
+                self.chat_display.insertRow(i)  # 插入新行
+                # 设置这一行的名字（垂直表头）
+                self.chat_display.setVerticalHeaderItem(i, QTableWidgetItem(self.chat_history[ip][i]["header"]))
+                # 设置这一行的内容
+                self.chat_display.setItem(i, 0, QTableWidgetItem(self.chat_history[ip][i]["left"]))
+                self.chat_display.setItem(i, 1, QTableWidgetItem(self.chat_history[ip][i]["right"]))
 
     # 发送消息
     def send_message(self):
@@ -231,25 +224,37 @@ class ChatWindow(QWidget):
         sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sender.sendto(morse_code.encode(), (self.current_chat_ip, PORT_msg))  # 发送消息
 
-        self.append_chat(self.current_chat_ip, f"我说: {morse_code}")
+        # 发送信息 显示文本
+        self.append_chat(self.current_chat_ip, f"发送: {msg}")
         self.input_line.clear()  # 发送完 文本框清空
 
     # 接收到消息时解码并显示
-    def on_message_received(self, ip, msg):
+    def on_message_received(self, ip, msg):  # 接受的是 莫斯密码
         selected_password_book = self.password_book_combobox.currentIndex()
-        decoded_msg = morse_to_text(msg, morse_dicts[selected_password_book])
-        name = self.all_users[ip]['name'] if ip in self.all_users else "未知用户"
-        full_msg = f"{name} 说: {decoded_msg}"
+        decoded_msg = morse_to_text(msg, morse_dicts[selected_password_book])  # 转换
+        full_msg = f"接收: {decoded_msg}"  # 加个 行头
         self.append_chat(ip, full_msg)
 
     # 消息添加到聊天记录中；发送 接收 都调用
     def append_chat(self, ip, msg):
         if ip not in self.chat_history:  # 如果 该ip第一次出现信息；那么先 创建对应的 聊天历史字典
-            self.chat_history[ip] = ""
+            self.chat_history[ip] = []
 
-        self.chat_history[ip] += msg + "\n"  # 字典里添加信息；
+        self.chat_history[ip].append({
+            "header": msg.split(":")[0],  # 行头 ： 发送/接收
+            "left": msg.split(":")[-1],  # 发送文本
+            "right": ""  # 解码文本
+        })
+
         if ip == self.current_chat_ip:  # 如果是正在聊天的ip；那就直接显示出来
-            self.chat_display.append(msg)
+            row_position = self.chat_display.rowCount()  # 获取当前行数
+            self.chat_display.insertRow(row_position)  # 插入新行
+
+            # 设置这一行的名字（垂直表头）
+            self.chat_display.setVerticalHeaderItem(row_position, QTableWidgetItem(msg.split(":")[0]))
+            # 设置这一行的内容
+            self.chat_display.setItem(row_position, 0, QTableWidgetItem(msg.split(":")[-1]))
+            self.chat_display.setItem(row_position, 1, QTableWidgetItem(""))
 
 
 # 主程序入口
