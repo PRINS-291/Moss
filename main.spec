@@ -22,7 +22,9 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='main',
+    name='摩斯密码局域聊天器',
+    icon=r'F:\Gpython\moss\pic\OIP.jpg',
+
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

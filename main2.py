@@ -15,6 +15,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QHeaderView, QTableWidgetItem
 )
+from queue import Queue
 
 from window_ui import Ui_MainWindow
 
@@ -61,6 +62,30 @@ DEVICE_NAME = socket.gethostname()  # 当前设备名称（主机名）
 
 LOCAL_IP = None  # 用于存储本地 IP 地址
 
+# 声音参数
+FREQ = 800  # beep 频率（Hz）
+DOT_DURATION = 100  # 点的时长（毫秒）
+DASH_DURATION = 300  # 横线的时长（毫秒）
+SYMBOL_SPACE = 0.1  # 每个符号之间间隔
+WORD_SPACE = 0.5  # 每个单词之间间隔
+queue_mores = Queue()
+
+
+# 播放一个摩斯码符号
+def play_morse():
+    while True:
+        morse = queue_mores.get()  # 获取队列中的摩斯码
+        for symbol in morse:
+            if symbol == '.':  # 点
+                winsound.Beep(FREQ, DOT_DURATION)
+                time.sleep(SYMBOL_SPACE)
+            elif symbol == '-':  # 横线
+                winsound.Beep(FREQ, DASH_DURATION)
+                time.sleep(SYMBOL_SPACE)
+            elif symbol == '/':  # 单词间停顿
+                time.sleep(WORD_SPACE)
+        time.sleep(0.1)  # 稍微等待，防止高频次切换
+
 
 # 获取当前设备的本地IP地址
 def get_local_ip():
@@ -72,9 +97,6 @@ def get_local_ip():
         except:
             LOCAL_IP = '127.0.0.1'  # 若获取失败则使用回环地址
     return LOCAL_IP
-
-
-get_local_ip()  # 初始化调用
 
 
 # 周期性广播自己的IP和名称
@@ -111,7 +133,7 @@ def receive_msg(callback):
     while True:
         data, addr = receiver.recvfrom(4096)
         msg = data.decode()
-        play_morse(msg)  # 在此处播放
+        queue_mores.put(msg)  # 把要播放的加到队列
         callback(addr[0], msg)
 
 
@@ -125,7 +147,7 @@ def receive_msg_gb(callback):
     while True:
         data, addr = receiver.recvfrom(4096)  # data: 收到的原始字节数据； addr: 发件人地址（一个元组，如：('192.168.1.10', 9999)）
         msg, name = data.decode().split('|')  # msg=信息 name=“PRINS”  这一步会把自己发的也解析出来
-        play_morse(msg)  # 在此处播放
+        queue_mores.put(msg)  # 把要播放的加到队列
         callback(msg, name)
 
 
@@ -152,27 +174,6 @@ def adjust_col_row(tableWidget):
         tableWidget.horizontalHeader().setSectionResizeMode(i, QHeaderView.Stretch)
     for i in range(tableWidget.rowCount()):
         tableWidget.verticalHeader().setSectionResizeMode(i, QHeaderView.Stretch)
-
-
-# 声音参数
-FREQ = 800  # beep 频率（Hz）
-DOT_DURATION = 100  # 点的时长（毫秒）
-DASH_DURATION = 300  # 横线的时长（毫秒）
-SYMBOL_SPACE = 0.1  # 每个符号之间间隔
-WORD_SPACE = 0.5  # 每个单词之间间隔
-
-
-# 播放一个摩斯码符号
-def play_morse(morse):
-    for symbol in morse:
-        if symbol == '.':  # 点
-            winsound.Beep(FREQ, DOT_DURATION)
-            time.sleep(SYMBOL_SPACE)
-        elif symbol == '-':  # 横线
-            winsound.Beep(FREQ, DASH_DURATION)
-            time.sleep(SYMBOL_SPACE)
-        elif symbol == '/':  # 单词间停顿
-            time.sleep(WORD_SPACE)
 
 
 class ChatWindow(QMainWindow, Ui_MainWindow):
@@ -212,6 +213,7 @@ class ChatWindow(QMainWindow, Ui_MainWindow):
         threading.Thread(target=receive, args=(self.on_user_heartbeat,), daemon=True).start()
         threading.Thread(target=receive_msg, args=(self.on_message_received,), daemon=True).start()
         threading.Thread(target=receive_msg_gb, args=(self.on_message_received_gb,), daemon=True).start()
+        threading.Thread(target=play_morse, daemon=True).start()
 
         # 定时刷新用户在线状态
         self.timer = QTimer()
@@ -359,6 +361,7 @@ class ChatWindow(QMainWindow, Ui_MainWindow):
 # 主程序入口
 if __name__ == '__main__':
     app = QApplication(sys.argv)
+    get_local_ip()  # 初始化调用
     win = ChatWindow()
     win.show()
     sys.exit(app.exec())
