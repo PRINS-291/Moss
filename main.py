@@ -5,6 +5,10 @@
 # 2.密码加密解密再检查；出现问题    OK  /的编码不能变
 # 3.接收时的声音                 ok
 # 4.增加 点击项目 进行解码         ok
+# 2025.4.22 以上ok
+# 新的问题：别的电脑 刷新不出用户列表；但是能播放声音  main3
+# 用户解决 （参照edge）
+#
 import socket
 import sys
 import threading
@@ -104,6 +108,7 @@ def broadcast():
     # 创建一个UDP套接字（socket）。用于发送UDP数据包的网络对象。
     sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)  # AF_INET表示使用IPv4地址。SOCK_DGRAM表示使用UDP协议（Datagram）。
     sender.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)  # 启用广播模式
+    sender.bind((LOCAL_IP, PORT_br))  # *****************************************
     while True:
         message = f"{LOCAL_IP}|{DEVICE_NAME}"  # 广播消息格式：IP|主机名
         sender.sendto(message.encode(), (BROADCAST_IP, PORT_br))  # '255.255.255.255' 是局域网广播地址；发到PORT端口
@@ -186,7 +191,7 @@ class ChatWindow(QMainWindow, Ui_MainWindow):
 
         # 数据结构：存储所有用户信息与聊天记录
         self.all_users = {
-            BROADCAST_IP: {'name': "广播", 'last_time': time.time(), 'online': True}  # 广播用户
+            BROADCAST_IP: {'name': "广播", 'last_time': time.time()}  # 广播用户
         }
         # {ip: {'name': str, 'last_time': timestamp, 'online': bool}}
 
@@ -226,22 +231,20 @@ class ChatWindow(QMainWindow, Ui_MainWindow):
         user = self.all_users.get(ip)  # 获取ip对应的值；即一个字典
         if user:
             user['last_time'] = now
-            user['online'] = True
         else:
-            self.all_users[ip] = {'name': name, 'last_time': now, 'online': True}
+            self.all_users[ip] = {'name': name, 'last_time': now}
         self.refresh_users()
 
     # 刷新用户列表显示（检测是否在线）
     def refresh_users(self):
         now = time.time()
-        self.all_users[BROADCAST_IP]["last_time"] = now
+        self.all_users[BROADCAST_IP]["last_time"] = now  # 保证广播区不掉线
         self.user_list.clear()  # 清空原本列表
         for ip, dic in self.all_users.items():
-            if now - dic['last_time'] > 5:  # 时间差大于5s 就认为离线
-                dic['online'] = False
-
-            status = "✅" if dic['online'] else "👤"  # 在线/离线图标
-            self.user_list.addItem(f"{status} {dic['name']} ({ip})")
+            if now - dic['last_time'] < 5:  # 时间差大于5s 就认为离线
+                self.user_list.addItem(f"✅{dic['name']} ({ip})")
+            else:
+                self.user_list.addItem(f"👤 {dic['name']} ({ip})")
 
     # 用户点击联系人开始聊天
     def on_user_selected(self, item):  # item就是listwidget点击的那一行
@@ -321,8 +324,6 @@ class ChatWindow(QMainWindow, Ui_MainWindow):
             row_position = self.chat_display.rowCount()  # 获取当前行数
             self.chat_display.insertRow(row_position)  # 插入新行
 
-            print(self.chat_history)
-            print(row_position)
             # 设置这一行的名字（垂直表头）
             self.chat_display.setVerticalHeaderItem(row_position, QTableWidgetItem(self.chat_history[ip][row_position - 1]["header"]))
             # 设置这一行的内容
