@@ -12,9 +12,10 @@
 import socket
 import sys
 import threading
-import time
 
-import winsound
+import numpy as np
+import pygame
+import time
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QHeaderView, QTableWidgetItem
@@ -67,12 +68,15 @@ DEVICE_NAME = socket.gethostname()  # 当前设备名称（主机名）
 LOCAL_IP = None  # 用于存储本地 IP 地址
 
 # 声音参数
-FREQ = 800  # beep 频率（Hz）
+FREQ = 700  # beep 频率（Hz）
 DOT_DURATION = 100  # 点的时长（毫秒）
 DASH_DURATION = 300  # 横线的时长（毫秒）
 SYMBOL_SPACE = 0.1  # 每个符号之间间隔
 WORD_SPACE = 0.5  # 每个单词之间间隔
 queue_mores = Queue()
+
+# 初始化pygame
+pygame.mixer.init(frequency=22050, size=-16, channels=2)
 
 
 # 播放一个摩斯码符号
@@ -81,14 +85,33 @@ def play_morse():
         morse = queue_mores.get()  # 获取队列中的摩斯码
         for symbol in morse:
             if symbol == '.':  # 点
-                winsound.Beep(FREQ, DOT_DURATION)
-                time.sleep(SYMBOL_SPACE)
+                play_beep(DOT_DURATION)
             elif symbol == '-':  # 横线
-                winsound.Beep(FREQ, DASH_DURATION)
-                time.sleep(SYMBOL_SPACE)
+                play_beep(DASH_DURATION)
             elif symbol == '/':  # 单词间停顿
                 time.sleep(WORD_SPACE)
+            time.sleep(SYMBOL_SPACE)
+
         time.sleep(0.1)  # 稍微等待，防止高频次切换
+
+
+def play_beep(duration_ms):
+    # 计算音频数据
+    sample_rate = 22050  # 采样率
+    samples = int(sample_rate * duration_ms / 1000)  # 样本数量
+    t = np.linspace(0, duration_ms / 1000.0, samples, False)  # 生成时间轴
+    wave = 0.5 * np.sin(2 * np.pi * FREQ * t)  # 生成正弦波
+
+    # 将音频数据转换为 16-bit PCM 格式
+    wave = np.int16(wave * 32767)
+
+    # 创建立体声（复制单通道到两个通道）
+    stereo_wave = np.column_stack((wave, wave))  # 转换为二维数组
+
+    # 使用 pygame 播放音频
+    sound = pygame.sndarray.make_sound(stereo_wave)
+    sound.play()
+    time.sleep(duration_ms / 1000.0)  # 播放指定时长的声音
 
 
 # 获取当前设备的本地IP地址
@@ -152,7 +175,8 @@ def receive_msg_gb(callback):
     while True:
         data, addr = receiver.recvfrom(4096)  # data: 收到的原始字节数据； addr: 发件人地址（一个元组，如：('192.168.1.10', 9999)）
         msg, name = data.decode().split('|')  # msg=信息 name=“PRINS”  这一步会把自己发的也解析出来
-        queue_mores.put(msg)  # 把要播放的加到队列
+        if addr[0] != LOCAL_IP:  # 广播区；机制： 直接发广播  -》自己收到（不响） -》展示；别人收到（响）-》展示
+            queue_mores.put(msg)  # 把要播放的加到队列
         callback(msg, name)
 
 
@@ -287,6 +311,7 @@ class ChatWindow(QMainWindow, Ui_MainWindow):
         if self.current_chat_ip == BROADCAST_IP:
             morse_code = f"{morse_code}|{DEVICE_NAME}"  # 广播区发的消息 是 内容 + 主机名
             sender.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)  # 启用广播模式
+            sender.bind((LOCAL_IP, PORT_msg_gb))  # ****************************************
             sender.sendto(morse_code.encode(), (BROADCAST_IP, PORT_msg_gb))  # 发送到广播区端口
             self.input_line.clear()  # 发送完 文本框清空
         else:
@@ -355,8 +380,10 @@ class ChatWindow(QMainWindow, Ui_MainWindow):
             decoded_msg = morse_to_text(self.chat_history_gb[row]["left"], morse_dicts[selected_password_book])  # 解码
             self.chat_history_gb[row]["right"] = decoded_msg  # 聊天记录改变
             self.chat_display.item(row, 1).setText(decoded_msg)  # 展示内容改变
-
-        # else:  # 单独聊天区
+        else:  # 单独聊天区  上下区别在于  俩天记录的结构不同；所以格式不同
+            decoded_msg = morse_to_text(self.chat_history[self.current_chat_ip][row]["left"], morse_dicts[selected_password_book])  # 解码
+            self.chat_history[self.current_chat_ip][row]["right"] = decoded_msg  # 聊天记录改变
+            self.chat_display.item(row, 1).setText(decoded_msg)  # 展示内容改变
 
 
 # 主程序入口
