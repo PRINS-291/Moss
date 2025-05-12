@@ -237,9 +237,11 @@ class ChatWindow(QMainWindow, Ui_MainWindow):
         self.user_list = self.listWidget
         self.user_list.itemClicked.connect(self.on_user_selected)
 
-        # 启动线程：心跳广播、心跳接收、消息接收
+        '''广播自己的信息；接收广播；2个线程'''
         threading.Thread(target=broadcast, daemon=True).start()
         threading.Thread(target=receive, args=(self.on_user_heartbeat,), daemon=True).start()
+
+        '''接收单个用户；接收广播区；播放声音； 3个线程'''
         threading.Thread(target=receive_msg, args=(self.on_message_received,), daemon=True).start()
         threading.Thread(target=receive_msg_gb, args=(self.on_message_received_gb,), daemon=True).start()
         threading.Thread(target=play_morse, daemon=True).start()
@@ -308,13 +310,14 @@ class ChatWindow(QMainWindow, Ui_MainWindow):
         morse_code = text_to_morse(msg, morse_dicts[selected_password_book])  # 编码成摩斯码
 
         sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        if self.current_chat_ip == BROADCAST_IP:
+
+        if self.current_chat_ip == BROADCAST_IP:  # 广播区
             morse_code = f"{morse_code}|{DEVICE_NAME}"  # 广播区发的消息 是 内容 + 主机名
             sender.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)  # 启用广播模式
             sender.bind((LOCAL_IP, PORT_msg_gb))  # ****************************************
             sender.sendto(morse_code.encode(), (BROADCAST_IP, PORT_msg_gb))  # 发送到广播区端口
             self.input_line.clear()  # 发送完 文本框清空
-        else:
+        else:  # 单独用户
             sender.sendto(morse_code.encode(), (self.current_chat_ip, PORT_msg))  # 发送消息
             # 发送信息 显示文本
             self.append_chat(self.current_chat_ip, f"发送: {msg}")
@@ -350,10 +353,10 @@ class ChatWindow(QMainWindow, Ui_MainWindow):
             self.chat_display.insertRow(row_position)  # 插入新行
 
             # 设置这一行的名字（垂直表头）
-            self.chat_display.setVerticalHeaderItem(row_position, QTableWidgetItem(self.chat_history[ip][row_position - 1]["header"]))
+            self.chat_display.setVerticalHeaderItem(row_position, QTableWidgetItem(self.chat_history[ip][row_position]["header"]))
             # 设置这一行的内容
-            self.chat_display.setItem(row_position, 0, QTableWidgetItem(self.chat_history[ip][row_position - 1]["left"]))
-            self.chat_display.setItem(row_position, 1, QTableWidgetItem(self.chat_history[ip][row_position - 1]["right"]))
+            self.chat_display.setItem(row_position, 0, QTableWidgetItem(self.chat_history[ip][row_position]["left"]))
+            self.chat_display.setItem(row_position, 1, QTableWidgetItem(self.chat_history[ip][row_position]["right"]))
 
     # 广播区的消息 接收 解码 显示
     def on_message_received_gb(self, msg, name):  # ip:发起广播的地址  msg：消息  name:发广播的主机名
